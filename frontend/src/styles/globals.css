@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-gray-50 text-gray-900;
+}
+
+/* Placeholder text for the contentEditable compose body (RichTextToolbar /
+   ComposeView) - contentEditable has no native placeholder attribute. */
+.editor-content:empty:before {
+  content: attr(data-placeholder);
+  color: #9ca3af;
+}

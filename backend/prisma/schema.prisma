@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(uuid())
+  googleId  String    @unique
+  email     String    @unique
+  name      String
+  avatarUrl String?
+  createdAt DateTime  @default(now())
+
+  senders   Sender[]
+  campaigns Campaign[]
+  emailJobs EmailJob[]
+  slack     SlackIntegration?
+}
+
+// A "sender" is one of possibly several outbound identities a user sends
+// campaigns from. Each gets its own Ethereal test SMTP account, created
+// lazily on first use, which is what lets the hourly rate limit be applied
+// per-sender rather than only globally.
+model Sender {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  label        String
+  etherealUser String
+  etherealPass String
+  etherealHost String   @default("smtp.ethereal.email")
+  etherealPort Int      @default(587)
+  createdAt    DateTime @default(now())
+
+  emailJobs EmailJob[]
+  campaigns Campaign[]
+
+  @@unique([userId, label])
+}
+
+model SlackIntegration {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id])
+  teamName           String
+  accessToken        String
+  incomingWebhookUrl String
+  channel            String?
+  connectedAt        DateTime @default(now())
+}
+
+// One "Compose new email" submission = one campaign = many EmailJob rows
+// (one per recipient), fanned out at scheduling time.
+model Campaign {
+  id                    String   @id @default(uuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id])
+  senderId              String
+  sender                Sender   @relation(fields: [senderId], references: [id])
+  name                  String
+  subject               String
+  body                  String
+  startTime             DateTime
+  delayBetweenEmailsSec Int
+  hourlyLimit           Int?
+  createdAt             DateTime @default(now())
+
+  emailJobs EmailJob[]
+}
+
+enum EmailStatus {
+  SCHEDULED
+  RATE_LIMITED_DELAYED
+  SENDING
+  SENT
+  FAILED
+  CANCELLED
+}
+
+model EmailJob {
+  id          String      @id @default(uuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id])
+  campaignId  String?
+  campaign    Campaign?   @relation(fields: [campaignId], references: [id])
+  senderId    String
+  sender      Sender      @relation(fields: [senderId], references: [id])
+  recipient   String
+  subject     String
+  body        String
+  scheduledAt DateTime
+  status      EmailStatus @default(SCHEDULED)
+  attempts    Int         @default(0)
+  sentAt      DateTime?
+  messageId   String?
+  previewUrl  String?
+  error       String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([userId, status])
+  @@index([scheduledAt])
+  @@index([senderId, status])
+}
